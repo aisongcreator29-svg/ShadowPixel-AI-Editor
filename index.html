@@ -1,0 +1,228 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080d19">
+<title>ShadowPixel AI Editor</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#080d19;color:white;
+ font-family:Arial,sans-serif;padding:18px;
+}
+header{display:flex;align-items:center;justify-content:space-between}
+.logo{font-size:21px;font-weight:bold;color:#62a9ff}
+.sub{color:#8292ad;font-size:12px;margin-top:5px}
+.card{
+ background:#111b2d;border:1px solid #233650;
+ border-radius:15px;padding:16px;margin-top:18px;
+}
+h2{font-size:17px}
+button,.upload{
+ background:linear-gradient(120deg,#1675ff,#604bff);
+ border:0;color:white;padding:13px 17px;
+ border-radius:10px;font-weight:bold;
+ cursor:pointer;font-size:14px;
+}
+.upload{display:block;text-align:center;margin-top:14px}
+input[type=file]{display:none}
+video{
+ width:100%;max-height:330px;background:#03060c;
+ border-radius:12px;margin-top:12px;
+}
+input[type=range]{width:100%;accent-color:#388cff}
+label{font-size:13px;color:#aabbd5}
+.row{display:flex;justify-content:space-between;gap:10px}
+.row button{flex:1}
+#status{color:#71b2ff;font-size:13px;margin-top:12px}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tool{
+ background:#17253b;padding:16px;border-radius:12px;
+ color:#c9dcff;text-align:center;font-size:13px;
+}
+footer{text-align:center;color:#65748e;font-size:11px;margin:25px}
+</style>
+</head>
+
+<body>
+
+<header>
+ <div>
+  <div class="logo">SHADOWPIXEL</div>
+  <div class="sub">AI VIDEO EDITOR</div>
+ </div>
+ <span>⚡ PREMIUM</span>
+</header>
+
+<div class="card">
+ <h2>🎬 Create New Project</h2>
+ <p class="sub">Import your video and start editing.</p>
+
+ <label class="upload">
+  + Import Video
+  <input type="file" id="file" accept="video/*">
+ </label>
+
+ <video id="video" controls playsinline></video>
+ <div id="filename" class="sub">No video selected</div>
+</div>
+
+<div class="card">
+ <h2>✂️ Video Trimmer</h2>
+
+ <label>Start Time: <span id="startText">0.0</span>s</label>
+ <input type="range" id="start" min="0" max="0" value="0" step="0.1">
+
+ <label>End Time: <span id="endText">0.0</span>s</label>
+ <input type="range" id="end" min="0" max="0" value="0" step="0.1">
+
+ <div class="row">
+  <button id="preview">▶ Preview</button>
+  <button id="export">Export Video</button>
+ </div>
+ <p id="status">Import a video to begin.</p>
+</div>
+
+<div class="card">
+ <h2>🛠 Editing Tools</h2>
+ <div class="tools">
+  <div class="tool">🎵 Audio & Music</div>
+  <div class="tool">🎙️ Voice Tools</div>
+  <div class="tool">📱 Shorts Format</div>
+  <div class="tool">✨ AI Editing</div>
+ </div>
+ <p class="sub">More editing features will be added in future updates.</p>
+</div>
+
+<footer>
+ ShadowPixel Gaming © 2026<br>
+ Made for Creators
+</footer>
+
+<script>
+const video=document.getElementById('video');
+const file=document.getElementById('file');
+const start=document.getElementById('start');
+const end=document.getElementById('end');
+const status=document.getElementById('status');
+
+let videoURL=null;
+let recorder=null;
+let chunks=[];
+let exporting=false;
+
+file.onchange=()=>{
+ const f=file.files[0];
+ if(!f)return;
+ if(videoURL)URL.revokeObjectURL(videoURL);
+ videoURL=URL.createObjectURL(f);
+ video.src=videoURL;
+ document.getElementById('filename').textContent=f.name;
+ status.textContent="Video imported successfully.";
+};
+
+video.onloadedmetadata=()=>{
+ const d=video.duration;
+ start.max=d;
+ end.max=d;
+ start.value=0;
+ end.value=d;
+ update();
+};
+
+function update(){
+ document.getElementById('startText').textContent=
+ Number(start.value).toFixed(1);
+ document.getElementById('endText').textContent=
+ Number(end.value).toFixed(1);
+}
+
+start.oninput=()=>{
+ if(Number(start.value)>=Number(end.value))
+ end.value=start.value;
+ update();
+};
+
+end.oninput=()=>{
+ if(Number(end.value)<=Number(start.value))
+ start.value=end.value;
+ update();
+};
+
+document.getElementById('preview').onclick=async()=>{
+ if(!video.src)return alert("Import a video first.");
+ video.currentTime=Number(start.value);
+ try{await video.play();}
+ catch(e){status.textContent="Tap play on the video.";}
+};
+
+document.getElementById('export').onclick=async()=>{
+ if(!video.src)return alert("Import a video first.");
+ if(!video.captureStream || !window.MediaRecorder)
+ return alert("Video export is not supported in this browser.");
+
+ const from=Number(start.value);
+ const to=Number(end.value);
+
+ if(to<=from)return alert("Select a valid video range.");
+
+ if(exporting)return;
+
+ exporting=true;
+ chunks=[];
+
+ try{
+  video.pause();
+  video.currentTime=from;
+
+  await new Promise(resolve=>{
+   video.onseeked=resolve;
+  });
+
+  const stream=video.captureStream();
+  let mime='video/webm;codecs=vp8,opus';
+  if(!MediaRecorder.isTypeSupported(mime))
+   mime='video/webm';
+
+  recorder=new MediaRecorder(stream,{mimeType:mime});
+
+  recorder.ondataavailable=e=>{
+   if(e.data.size)chunks.push(e.data);
+  };
+
+  recorder.onstop=()=>{
+   const blob=new Blob(chunks,{type:'video/webm'});
+   const url=URL.createObjectURL(blob);
+   const a=document.createElement('a');
+   a.href=url;
+   a.download='ShadowPixel-Edited.webm';
+   a.click();
+   setTimeout(()=>URL.revokeObjectURL(url),60000);
+   status.textContent="Export complete!";
+   exporting=false;
+  };
+
+  recorder.start();
+  video.ontimeupdate=()=>{
+   if(video.currentTime>=to){
+    video.pause();
+    if(recorder.state!=='inactive')recorder.stop();
+    video.ontimeupdate=null;
+   }
+  };
+
+  await video.play();
+  status.textContent="Exporting video... Please wait.";
+
+ }catch(e){
+  exporting=false;
+  status.textContent="Export failed. Try another video.";
+ }
+};
+</script>
+
+</body>
+</html>
